@@ -1,20 +1,23 @@
 name: SDK compatibility
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   schedule:
-    - cron: '17 4 * * *'
+    - cron: '26 5 * * 4'
   workflow_dispatch:
   workflow_call:
+    inputs:
+      wheel-artifact:
+        description: Same-run artifact containing the tested package wheel
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   wheel:
-    name: Build the shared plugin wheel
+    name: Build the shared compatibility wheel
+    if: github.event_name != 'schedule' && !inputs.wheel-artifact
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -39,12 +42,16 @@ jobs:
   compatibility:
     name: SDK ${{ matrix.sdk }}
     needs: wheel
+    if: >-
+      ${{ !cancelled() &&
+          (needs.wheel.result == 'success' ||
+           (needs.wheel.result == 'skipped' && (inputs.wheel-artifact != '' || github.event_name == 'schedule'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        sdk: [minimum, latest]
+        sdk: ${{ fromJSON(github.event_name == 'schedule' && '["latest"]' || '["minimum","latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,14 +63,18 @@ jobs:
         with:
           version: '0.12.8'
           enable-cache: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      # The weekly latest-only run builds and tests its wheel in this job.
+      - if: inputs.wheel-artifact || github.event_name != 'schedule'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: compatibility-wheel
+          name: ${{ inputs.wheel-artifact || 'compatibility-wheel' }}
           path: build/compatibility-wheel
       - name: Select the unchanged wheel
+        if: inputs.wheel-artifact || github.event_name != 'schedule'
         id: wheels
         shell: bash
         run: |
+          shopt -s nullglob
           plugin=(build/compatibility-wheel/toolframe_jobs-*.whl)
           test "${#plugin[@]}" = 1
           echo "plugin=${plugin[0]}" >> "$GITHUB_OUTPUT"
