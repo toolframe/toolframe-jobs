@@ -84,6 +84,20 @@ jobs:
           mode: ${{ matrix.sdk }}
           wheel: ${{ steps.wheels.outputs.plugin }}
           output: build/compatibility-${{ matrix.sdk }}
+      - name: Require passing package tests for this SDK
+        env:
+          JUNIT_REPORT: build/compatibility-${{ matrix.sdk }}/pytest.xml
+        run: |
+          python - <<'PY'
+          import os
+          from xml.etree import ElementTree
+
+          report = ElementTree.parse(os.environ["JUNIT_REPORT"])
+          if report.find(".//testcase/failure") is not None or report.find(".//testcase/error") is not None:
+              raise SystemExit("Package tests failed for this SDK")
+          if not any(case.find("skipped") is None for case in report.iter("testcase")):
+              raise SystemExit("No package test passed for this SDK")
+          PY
       - name: Retain compatibility evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
