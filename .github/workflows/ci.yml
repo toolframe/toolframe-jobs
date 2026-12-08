@@ -61,7 +61,7 @@ jobs:
         with:
           name: python-dist-ubuntu-24.04
           path: dist/validated
-      - name: Install the wheel and check runner and workspace cleanup
+      - name: Check the installed worker, runner, and workspace cleanup
         run: python scripts/validate_release.py --check-wheel dist/validated
 
   compatibility:

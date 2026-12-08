@@ -20,7 +20,9 @@ and installs each distribution into a separate fresh consumer environment.
 Optional database/service integrations require their documented fixtures.
 
 Ubuntu runs the full package validation and supplies the release artifacts.
-macOS installs the same wheel and checks its installed entry points. It also exercises async runner cancellation, workspace cleanup, and signal handling.
+macOS installs the same wheel, starts its worker, reads the packaged usage guide
+through `runtime.describe`, and checks that the worker exits when its input closes.
+It also exercises async runner cancellation and workspace cleanup.
 PRs and pushes to main run Ruff in `quality.yml`. Manual validation and
 releases run Ruff in the package validation script. To run the macOS check locally,
 pass the directory containing the wheel.

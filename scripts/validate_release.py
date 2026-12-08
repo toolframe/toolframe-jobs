@@ -139,6 +139,7 @@ def main():
                 "-q",
                 "-p",
                 "no:cacheprovider",
+                "tests/test_plugin.py::test_installed_worker_describes_its_resources_and_exits_on_eof",
                 "tests/test_runner.py",
                 "tests/test_verification_workspace.py",
                 "tests/test_verifier_lifecycle.py",
