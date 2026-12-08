@@ -1,9 +1,14 @@
 """Public declaration guarantees independent from installed Core admission."""
 
+import asyncio
+import json
+import sys
+from importlib.metadata import distribution
 from importlib.resources import files
 
 import pytest
 from jsonschema import Draft202012Validator, ValidationError
+from toolframe_sdk import MAX_FRAME_BYTES
 
 from toolframe_jobs.plugin import SERVICE_NAME, plugin
 
@@ -62,3 +67,41 @@ def test_only_read_methods_publish_mcp_and_all_assets_are_packaged():
     assert files("toolframe_jobs").joinpath("docs/usage.md").is_file()
     assert plugin.store.revision == "v1"
     assert "DOUBLE PRECISION" in plugin.store.migrations[0].dialects["postgresql"]
+
+
+async def test_installed_worker_describes_its_resources_and_exits_on_eof(tmp_path):
+    (entry,) = distribution("toolframe-jobs").entry_points.select(
+        group="toolframe.plugins", name="jobs"
+    )
+    worker = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-I",
+        "-m",
+        "toolframe_sdk.worker",
+        "--entrypoint",
+        entry.value,
+        cwd=tmp_path,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        limit=MAX_FRAME_BYTES,
+    )
+    try:
+        async with asyncio.timeout(20):
+            worker.stdin.write(
+                b'{"jsonrpc":"2.0","id":"1","method":"runtime.describe","params":{}}\n'
+            )
+            await worker.stdin.drain()
+            response = json.loads(await worker.stdout.readline())
+            assert response["id"] == "1"
+            assert response["result"]["definition"]["id"] == "jobs"
+            assert response["result"]["documents"]["usage"] == (
+                files("toolframe_jobs")
+                .joinpath("docs/usage.md")
+                .read_text(encoding="utf-8")
+            )
+            worker.stdin.close()
+            assert await worker.wait() == 0
+    finally:
+        if worker.returncode is None:
+            worker.kill()
+            await worker.wait()

@@ -19,6 +19,18 @@ metadata and licenses, runs Ruff and package tests against an installed wheel,
 and installs each distribution into a separate fresh consumer environment.
 Optional database/service integrations require their documented fixtures.
 
+Ubuntu runs the full package validation and supplies the release artifacts.
+macOS installs the same wheel, starts its worker, reads the packaged usage guide
+through `runtime.describe`, and checks that the worker exits when its input closes.
+It also exercises async runner cancellation and workspace cleanup.
+PRs and pushes to main run Ruff in `quality.yml`. Manual validation and
+releases run Ruff in the package validation script. To run the macOS check locally,
+pass the directory containing the wheel.
+
+```sh
+python3.14 scripts/validate_release.py --check-wheel build/release-dist
+```
+
 Publish any newly required SDK version before the plugin. Compatible Core or SDK
 updates alone do not require a plugin release. The coordinated order and native CLI channels are documented in
 [Toolframe's release guide](https://github.com/toolframe/toolframe-core/blob/main/docs/releasing.md).
