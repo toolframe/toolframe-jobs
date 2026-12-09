@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    outputs:
+      distribution-sha256:
+        description: SHA-256 of the validated wheel and source archive by filename
+        value: ${{ jobs.validate.outputs.distribution-sha256 }}
 
 permissions:
   contents: read
@@ -13,6 +17,8 @@ permissions:
 jobs:
   validate:
     name: validate (ubuntu-24.04)
+    outputs:
+      distribution-sha256: ${{ steps.package.outputs.distribution-sha256 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -27,6 +33,7 @@ jobs:
           version: '0.12.8'
           enable-cache: false
       - name: Test and install wheel and source distribution
+        id: package
         # PRs and pushes to main already run Ruff in quality.yml.
         run: >-
           python scripts/validate_release.py --output dist/validated --selection build/toolframe-selection

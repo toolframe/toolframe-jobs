@@ -252,16 +252,19 @@ def main():
         output.mkdir(parents=True, exist_ok=True)
         for artifact in (wheel, sdist):
             shutil.copy2(artifact, output / artifact.name)
+        hashes = {
+            p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (wheel, sdist)
+        }
+        if github_output := os.environ.get("GITHUB_OUTPUT"):
+            with Path(github_output).open("a", encoding="utf-8") as stream:
+                print("distribution-sha256=" + json.dumps(hashes), file=stream)
         print(
             json.dumps(
                 {
                     "package": project["name"],
                     "version": project["version"],
                     "passed": True,
-                    "sha256": {
-                        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-                        for p in (wheel, sdist)
-                    },
+                    "sha256": hashes,
                 },
                 indent=2,
             )
