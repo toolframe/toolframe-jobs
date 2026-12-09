@@ -52,6 +52,25 @@ jobs:
         with:
           name: python-dist-ubuntu-24.04
           path: dist/
+      - name: Verify the validated distribution filenames and hashes
+        env:
+          EXPECTED_HASHES: ${{ needs.validate.outputs.distribution-sha256 }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          files = list(Path("dist").iterdir())
+          if (len(files) != 2 or any(p.is_symlink() or not p.is_file() for p in files)
+                  or not any(p.name.endswith(".whl") for p in files)
+                  or not any(p.name.endswith(".tar.gz") for p in files)):
+              raise SystemExit("Expected one wheel and one source distribution")
+          actual = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+          if actual != json.loads(os.environ["EXPECTED_HASHES"]):
+              raise SystemExit("Distribution filenames or SHA-256 hashes differ from validation")
+          PY
       - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
         with:
           packages-dir: dist/

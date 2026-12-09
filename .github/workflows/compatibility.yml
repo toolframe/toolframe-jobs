@@ -10,6 +10,10 @@ on:
         description: Same-run artifact containing the tested package wheel
         type: string
         default: ''
+      selection-artifact:
+        description: PyPI dependency selection produced alongside the candidate
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -63,14 +67,15 @@ jobs:
         with:
           version: '0.12.8'
           enable-cache: false
-      # The weekly latest-only run builds and tests its wheel in this job.
+      - name: Build the weekly candidate wheel
+        if: github.event_name == 'schedule' && !inputs.wheel-artifact
+        run: uv build --no-sources --wheel --out-dir build/compatibility-wheel
       - if: inputs.wheel-artifact || github.event_name != 'schedule'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: ${{ inputs.wheel-artifact || 'compatibility-wheel' }}
           path: build/compatibility-wheel
       - name: Select the unchanged wheel
-        if: inputs.wheel-artifact || github.event_name != 'schedule'
         id: wheels
         shell: bash
         run: |
@@ -78,26 +83,33 @@ jobs:
           plugin=(build/compatibility-wheel/toolframe_jobs-*.whl)
           test "${#plugin[@]}" = 1
           echo "plugin=${plugin[0]}" >> "$GITHUB_OUTPUT"
-      - name: Verify installed wheel and package tests
-        uses: toolframe/toolframe-sdk/.github/actions/plugin-compatibility@2e2a3d79f35fbdb04249e8351fe9c75fc2164269
+      - name: Download the validated PyPI selection
+        if: matrix.sdk == 'latest' && inputs.selection-artifact != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          mode: ${{ matrix.sdk }}
-          wheel: ${{ steps.wheels.outputs.plugin }}
-          output: build/compatibility-${{ matrix.sdk }}
-      - name: Require passing package tests for this SDK
+          name: ${{ inputs.selection-artifact }}
+          path: build/toolframe-selection
+      - name: Check out the SDK compatibility test driver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: toolframe/toolframe-sdk
+          ref: f52687067504c70301ac44e390224021d081bdc6
+          path: build/sdk-driver
+          persist-credentials: false
+          sparse-checkout: scripts/check_plugin_compatibility.py
+          sparse-checkout-cone-mode: false
+      - name: Verify the selected wheels and run the package suite
         env:
-          JUNIT_REPORT: build/compatibility-${{ matrix.sdk }}/pytest.xml
+          MODE: ${{ matrix.sdk }}
+          WHEEL: ${{ steps.wheels.outputs.plugin }}
+          REUSE_SELECTION: ${{ matrix.sdk == 'latest' && inputs.selection-artifact != '' }}
         run: |
-          python - <<'PY'
-          import os
-          from xml.etree import ElementTree
-
-          report = ElementTree.parse(os.environ["JUNIT_REPORT"])
-          if report.find(".//testcase/failure") is not None or report.find(".//testcase/error") is not None:
-              raise SystemExit("Package tests failed for this SDK")
-          if not any(case.find("skipped") is None for case in report.iter("testcase")):
-              raise SystemExit("No package test passed for this SDK")
-          PY
+          selection_args=(--resolve)
+          if [[ "$REUSE_SELECTION" == true ]]; then selection_args=(); fi
+          python scripts/plugin_ci.py --mode "$MODE" --wheel "$WHEEL" \
+            --directory build/toolframe-selection "${selection_args[@]}" \
+            --sdk-driver build/sdk-driver/scripts/check_plugin_compatibility.py \
+            --report "build/compatibility-$MODE"
       - name: Retain compatibility evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -106,5 +118,7 @@ jobs:
           path: |
             build/compatibility-${{ matrix.sdk }}/report.json
             build/compatibility-${{ matrix.sdk }}/pytest.xml
+            build/toolframe-selection/selection.json
+            build/toolframe-selection/constraints.txt
           if-no-files-found: warn
           retention-days: 14

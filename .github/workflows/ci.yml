@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    outputs:
+      distribution-sha256:
+        description: SHA-256 of the validated wheel and source archive by filename
+        value: ${{ jobs.validate.outputs.distribution-sha256 }}
 
 permissions:
   contents: read
@@ -13,6 +17,8 @@ permissions:
 jobs:
   validate:
     name: validate (ubuntu-24.04)
+    outputs:
+      distribution-sha256: ${{ steps.package.outputs.distribution-sha256 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -27,11 +33,19 @@ jobs:
           version: '0.12.8'
           enable-cache: false
       - name: Test and install wheel and source distribution
+        id: package
         # PRs and pushes to main already run Ruff in quality.yml.
         run: >-
-          python scripts/validate_release.py --output dist/validated
+          python scripts/validate_release.py --output dist/validated --selection build/toolframe-selection
           ${{ (github.event_name == 'pull_request' ||
             (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '--skip-lint' || '' }}
+      - name: Retain the verified PyPI selection
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: toolframe-pypi-selection
+          path: build/toolframe-selection/
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain only validated distributions
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -56,16 +70,22 @@ jobs:
         with:
           version: '0.12.8'
           enable-cache: false
+      - name: Download the PyPI selection validated on Ubuntu
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: toolframe-pypi-selection
+          path: build/toolframe-selection
       - name: Download the distributions validated on Ubuntu
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: python-dist-ubuntu-24.04
           path: dist/validated
       - name: Check the installed worker, runner, and workspace cleanup
-        run: python scripts/validate_release.py --check-wheel dist/validated
+        run: python scripts/validate_release.py --check-wheel dist/validated --selection build/toolframe-selection
 
   compatibility:
     needs: validate
     uses: ./.github/workflows/compatibility.yml
     with:
       wheel-artifact: python-dist-ubuntu-24.04
+      selection-artifact: toolframe-pypi-selection
