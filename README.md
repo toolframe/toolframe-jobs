@@ -18,7 +18,7 @@ Each business plugin owns its handlers; Dashboard and read-only MCP tools expose
 In a running [Toolframe application](https://github.com/toolframe/toolframe-core#readme) with an active SQL provider:
 
 ```sh
-toolframe --home APP plugin add pypi:toolframe-jobs==0.2.1 --enable
+toolframe --home APP plugin add 'pypi:toolframe-jobs>=0.2.1,<0.3' --enable
 ```
 
 ```sh

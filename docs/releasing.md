@@ -31,6 +31,15 @@ pass the directory containing the wheel.
 python3.14 scripts/validate_release.py --check-wheel build/release-dist
 ```
 
+On PRs, pushes, and releases, Ubuntu resolves the candidate's Toolframe
+dependencies from PyPI and records their versions and SHA-256 hashes.
+macOS and the latest-SDK check use those verified files. The minimum-SDK check
+resolves compatible dependencies at the declared SDK floor. Standalone weekly
+checks resolve the latest compatible stable releases at run time.
+For the local commands, the validator writes the selection alongside
+`build/release-dist` in `build/release-dist-selection`. Pass `--selection PATH`
+to both commands to share it from another location.
+
 Publish any newly required SDK version before the plugin. Compatible Core or SDK
 updates alone do not require a plugin release. The coordinated order and native CLI channels are documented in
 [Toolframe's release guide](https://github.com/toolframe/toolframe-core/blob/main/docs/releasing.md).

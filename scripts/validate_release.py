@@ -13,6 +13,8 @@ import zipfile
 from email.parser import BytesParser
 from pathlib import Path
 
+from plugin_ci import constraints, resolve
+
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = "3.14.7"
 
@@ -49,12 +51,19 @@ def main():
     )
     parser.add_argument("--wheelhouse", action="append", type=Path, default=[])
     parser.add_argument(
+        "--selection",
+        type=Path,
+        help="Write or reuse the dependency selection in this directory",
+    )
+    parser.add_argument(
         "--skip-lint",
         action="store_true",
         help="Use the separate CI code-quality check",
     )
     parser.add_argument("--release-ref", default="")
     args = parser.parse_args()
+    if args.wheelhouse and args.selection:
+        parser.error("--wheelhouse and --selection select different dependency sources")
     document = tomllib.loads((ROOT / "pyproject.toml").read_text())
     project = document["project"]
     if args.release_ref and args.release_ref != f"refs/tags/v{project['version']}":
@@ -78,6 +87,21 @@ def main():
             command = list(map(str, command))
             print("+ " + " ".join(command), flush=True)
             subprocess.run(command, cwd=cwd, env=env, check=True)
+
+        def select_dependencies(wheel, distribution_directory):
+            if args.wheelhouse:
+                return
+            directory = args.selection or distribution_directory.with_name(
+                distribution_directory.name + "-selection"
+            )
+            if args.check_wheel is None:
+                resolve(directory, wheel)
+            elif args.selection is None and not directory.exists():
+                directory = work / "selection"
+                resolve(directory, wheel)
+            selected = work / "selected-wheels.txt"
+            constraints(directory, wheel, selected)
+            env["UV_CONSTRAINT"] = str(selected)
 
         def environment(name):
             path = work / name
@@ -118,6 +142,7 @@ def main():
                 parser.error(
                     "--check-wheel requires a directory containing exactly one wheel"
                 )
+            select_dependencies(wheels[0], args.check_wheel.resolve())
             wheel = wheels[0]
             python = check_consumer("wheel-consumer", wheel)
             run(
@@ -153,6 +178,7 @@ def main():
         run("uv", "build", "--no-sources", "--python", PYTHON, "--out-dir", dist, ROOT)
         (wheel,) = dist.glob("*.whl")
         (sdist,) = dist.glob("*.tar.gz")
+        select_dependencies(wheel, output)
         with zipfile.ZipFile(wheel) as bundle:
             names = bundle.namelist()
             metadata = BytesParser().parsebytes(
