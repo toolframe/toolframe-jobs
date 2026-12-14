@@ -13,6 +13,8 @@
 Run durable business work with a managed queue and bounded worker helper.
 Each business plugin owns its handlers; Dashboard and read-only MCP tools expose queue state.
 
+[Toolframe Docs](https://toolframe.github.io/toolframe-docs/) · [Monitor background jobs](https://toolframe.github.io/toolframe-docs/plugins/jobs/)
+
 ## Quick start
 
 In a running [Toolframe application](https://github.com/toolframe/toolframe-core#readme) with an active SQL provider:
